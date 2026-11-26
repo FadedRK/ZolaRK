@@ -24,8 +24,33 @@ static NSMutableDictionary<NSString *, NSNumber *> *ZAIRPendingGroupFlags = nil;
 static NSMutableSet<NSString *> *ZAIRInFlightThreads = nil;
 static NSTimeInterval ZAIRBootTimestamp = 0;
 static BOOL ZAIRInstalled = NO;
+static NSString *ZAIRLastEventStatus = nil;
 
 static void (*ZAIROrigInsertIncomingMsg)(id, SEL, id, id) = NULL;
+static void (*ZAIROrigAddChat)(id, SEL, id, id, BOOL, NSInteger, id, id) = NULL;
+static void (*ZAIROrigAddChats)(id, SEL, id, id, BOOL, NSInteger, id, id) = NULL;
+
+static void ZAIRRecordStatus(NSString *msg) {
+    if (!msg.length) return;
+    static NSDateFormatter *fmt = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        fmt = [NSDateFormatter new];
+        fmt.dateFormat = @"HH:mm:ss";
+    });
+    NSString *line = [NSString stringWithFormat:@"[%@] %@", [fmt stringFromDate:[NSDate date]], msg];
+    os_unfair_lock_lock(&ZAIRStateLock);
+    ZAIRLastEventStatus = line;
+    os_unfair_lock_unlock(&ZAIRStateLock);
+    NSLog(@"[ZolaRK][AIReply] %@", line);
+}
+
+static NSString *ZAIRGetLastStatus(void) {
+    os_unfair_lock_lock(&ZAIRStateLock);
+    NSString *copy = [ZAIRLastEventStatus copy];
+    os_unfair_lock_unlock(&ZAIRStateLock);
+    return copy;
+}
 
 #pragma mark - Localization Helpers
 
@@ -101,6 +126,30 @@ static double ZAIRNormalizeTimestamp(double rawTs) {
     return rawTs;
 }
 
+static NSString *ZAIRMessageIdString(id chat) {
+    if (!chat) return nil;
+    id midObj = ZAIRIdSel(chat, "messageId");
+    if (midObj) {
+        NSString *s = ZAIRStringVal(midObj);
+        if (s.length) return s;
+        NSString *ck = ZAIRStringVal(ZAIRIdSel(midObj, "composeKey"));
+        if (ck.length) return ck;
+    }
+    NSString *gid = ZAIRStringVal(ZAIRIdSel(chat, "globalIdStr"));
+    if (gid.length && ![gid isEqualToString:@"0"]) return gid;
+    NSString *cid = ZAIRStringVal(ZAIRIdSel(chat, "clientIdStr"));
+    if (cid.length && ![cid isEqualToString:@"0"]) return cid;
+
+    SEL gidSel = sel_registerName("globalId");
+    SEL cidSel = sel_registerName("clientId");
+    long long g = [chat respondsToSelector:gidSel] ? ((long long (*)(id, SEL))objc_msgSend)(chat, gidSel) : 0;
+    long long c = [chat respondsToSelector:cidSel] ? ((long long (*)(id, SEL))objc_msgSend)(chat, cidSel) : 0;
+    if (g != 0 || c != 0) {
+        return [NSString stringWithFormat:@"%lld_%lld", g, c];
+    }
+    return nil;
+}
+
 #pragma mark - Keychain Storage (API Keys Never Written to Plist)
 
 static NSMutableDictionary *ZAIRKeychainBaseQuery(NSString *providerId) {
@@ -162,6 +211,10 @@ static NSURL *ZAIRConfigFileURL(void) {
     return [folder URLByAppendingPathComponent:@"AIReplyConfig.plist"];
 }
 
+static NSString *ZAIRDefaultSystemPrompt(void) {
+    return @"你的名字是 A Hai(阿海)。请像日常聊天机器人一样简短回复，每次控制在 1～2 句话内（尽量不超过 50 字），语气保持温柔、自然、亲切，不要长篇大论，不要使用 Markdown 格式或列表。对方使用什么语言就用对应语言回复。严禁提及、推测或泄露任何其他对话内容或他人隐私，仅根据当前这一段对话作答。";
+}
+
 static NSMutableDictionary *ZAIRDefaultConfig(void) {
     return [@{
         @"enabled": @NO,
@@ -174,6 +227,7 @@ static NSMutableDictionary *ZAIRDefaultConfig(void) {
         @"contextCount": @(8),
         @"contextWindowMinutes": @(30),
         @"debounceSeconds": @(ZAIRDefaultDebounceSeconds),
+        @"systemPrompt": ZAIRDefaultSystemPrompt(),
         @"activeProviderId": @"",
         @"providers": [NSMutableArray array],
     } mutableCopy];
@@ -646,12 +700,25 @@ static void ZAIRLoadContextMessages(NSString *threadId,
         snapshot = [collected copy];
         os_unfair_lock_unlock(&collectLock);
 
-        // Deduplicate by messageId and filter valid plain text within time window
+        // Deduplicate by messageId and filter valid plain text strictly belonging to current threadId
         double nowSec = [[NSDate date] timeIntervalSince1970];
         NSMutableDictionary<NSString *, id> *unique = [NSMutableDictionary dictionary];
         for (id chat in snapshot) {
             if (!ZAIRIsPlainTextChatEntity(chat)) continue;
-            NSString *mid = ZAIRStringVal(ZAIRIdSel(chat, "messageId"));
+
+            // Hard isolation guard: never allow any message from another conversation or mismatched chat type
+            BOOL chatIsGroup = ZAIRBoolSel(chat, "isGroup") || ZAIRBoolSel(chat, "getIsGroup") || (ZAIRUIntSel(chat, "_messagetype") == 1);
+            if (chatIsGroup != isGroup) continue;
+            NSString *chatTid = ZAIRStringVal(ZAIRIdSel(chat, "getThreadId"));
+            if (chatTid.length) {
+                if (![chatTid isEqualToString:threadId]) continue;
+            } else {
+                NSString *cfuid = ZAIRStringVal(ZAIRIdSel(chat, "fuid"));
+                NSString *ctuid = ZAIRStringVal(ZAIRIdSel(chat, "tuid"));
+                if (![cfuid isEqualToString:threadId] && ![ctuid isEqualToString:threadId]) continue;
+            }
+
+            NSString *mid = ZAIRMessageIdString(chat);
             if (!mid.length) continue;
             if (ctxMinutes > 0) {
                 double ts = ZAIRNormalizeTimestamp(ZAIRDoubleSel(chat, "ts"));
@@ -743,10 +810,10 @@ static void ZAIRSendSilentReplyOnMainThread(NSString *replyText, NSString *threa
             );
             if ([entitiesObj isKindOfClass:[NSArray class]] && ((NSArray *)entitiesObj).count > 0) {
                 for (id e in (NSArray *)entitiesObj) {
-                    ZAIRMarkMessageIdProcessed(ZAIRStringVal(ZAIRIdSel(e, "messageId")));
+                    ZAIRMarkMessageIdProcessed(ZAIRMessageIdString(e));
                 }
                 ((void (*)(id, SEL, id))objc_msgSend)(sendHelperCls, sendManySel, entitiesObj);
-                NSLog(@"[ZolaRK][AIReply] sent reply via ChatSendHelper to %@ (group=%d)", threadId, isGroup);
+                ZAIRRecordStatus([NSString stringWithFormat:@"已回复 %@ (%lu字)", threadId, (unsigned long)replyText.length]);
                 return;
             }
         }
@@ -761,10 +828,14 @@ static void ZAIRSendSilentReplyOnMainThread(NSString *replyText, NSString *threa
                 chatMgrCls, createOneSel, replyText, 0, nil, threadId, isGroup, 0
             );
             if (entity) {
-                ZAIRMarkMessageIdProcessed(ZAIRStringVal(ZAIRIdSel(entity, "messageId")));
+                ZAIRMarkMessageIdProcessed(ZAIRMessageIdString(entity));
                 ((void (*)(id, SEL, id, BOOL))objc_msgSend)(sendHelperCls, sendOneSel, entity, NO);
-                NSLog(@"[ZolaRK][AIReply] sent reply via fallback to %@ (group=%d)", threadId, isGroup);
+                ZAIRRecordStatus([NSString stringWithFormat:@"已回复(fallback) %@ (%lu字)", threadId, (unsigned long)replyText.length]);
+            } else {
+                ZAIRRecordStatus([NSString stringWithFormat:@"发送失败：创建消息对象为空 (%@)", threadId]);
             }
+        } else {
+            ZAIRRecordStatus(@"发送失败：未找到 ChatSendHelper 方法");
         }
     });
 }
@@ -835,9 +906,19 @@ static void ZAIRDispatchPendingThread(NSString *threadId) {
             return;
         }
 
-        ZAIRRequestWithFailover(providers, 0, messages, ^(NSString *replyText) {
+        NSString *sysPrompt = [ZAIRStringVal(ZAIRGetConfigValue(@"systemPrompt")) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (!sysPrompt.length) {
+            sysPrompt = ZAIRDefaultSystemPrompt();
+        }
+        NSMutableArray<NSDictionary *> *requestMessages = [NSMutableArray arrayWithCapacity:messages.count + 1];
+        [requestMessages addObject:@{ @"role": @"system", @"content": sysPrompt }];
+        [requestMessages addObjectsFromArray:messages];
+
+        ZAIRRequestWithFailover(providers, 0, requestMessages, ^(NSString *replyText) {
             if (replyText.length) {
                 ZAIRSendSilentReplyOnMainThread(replyText, threadId, isGroup);
+            } else {
+                ZAIRRecordStatus([NSString stringWithFormat:@"请求失败：无可用回复 (%@)", threadId]);
             }
             os_unfair_lock_lock(&ZAIRStateLock);
             [ZAIRInFlightThreads removeObject:threadId];
@@ -849,13 +930,16 @@ static void ZAIRDispatchPendingThread(NSString *threadId) {
 static void ZAIRHandleIncomingChatEntity(id chat) {
     if (!chat || !ZAIRIsEnabled()) return;
 
-    // Layer 1: Cold-start / pullOffline / offline-sync / 60s age / dedup
-    if ((CACurrentMediaTime() - ZAIRBootTimestamp) < ZAIRBootGraceSeconds) return;
+    // Layer 1: Cold-start / pullOffline (first 15s only) / offline-sync / 60s age
+    NSTimeInterval uptime = CACurrentMediaTime() - ZAIRBootTimestamp;
+    if (uptime < ZAIRBootGraceSeconds) return;
 
-    Class chatMgrCls = NSClassFromString(@"ChatDataManager");
-    id chatMgr = ZAIRIdSel(chatMgrCls, "sharedChatDataManager");
-    if (chatMgr && [chatMgr respondsToSelector:sel_registerName("isPullOfflineReady")]) {
-        if (!ZAIRBoolSel(chatMgr, "isPullOfflineReady")) return;
+    if (uptime < 15.0) {
+        Class chatMgrCls = NSClassFromString(@"ChatDataManager");
+        id chatMgr = ZAIRIdSel(chatMgrCls, "sharedChatDataManager");
+        if (chatMgr && [chatMgr respondsToSelector:sel_registerName("isPullOfflineReady")]) {
+            if (!ZAIRBoolSel(chatMgr, "isPullOfflineReady")) return;
+        }
     }
 
     if (ZAIRBoolSel(chat, "_isOffline") || ZAIRBoolSel(chat, "isOffline") || ZAIRBoolSel(chat, "_isColdStart")) {
@@ -888,10 +972,15 @@ static void ZAIRHandleIncomingChatEntity(id chat) {
         threadId = isGroup ? ZAIRStringVal(ZAIRIdSel(chat, "tuid")) : fuid;
     }
     BOOL isMentionMe = ZAIRBoolSel(chat, "isMentionMe");
-    if (!ZAIRIsThreadAllowed(threadId, isGroup, isMentionMe)) return;
+    if (!ZAIRIsThreadAllowed(threadId, isGroup, isMentionMe)) {
+        if (!isGroup && threadId.length) {
+            ZAIRRecordStatus([NSString stringWithFormat:@"未触发：单聊 %@ 不在白名单", threadId]);
+        }
+        return;
+    }
 
-    // Layer 5: messageId dedup
-    NSString *msgId = ZAIRStringVal(ZAIRIdSel(chat, "messageId"));
+    // Layer 5: messageId dedup (ChatEntity.messageId is a MessageId object, extract composeKey / globalIdStr / clientIdStr)
+    NSString *msgId = ZAIRMessageIdString(chat);
     if (!ZAIRCheckAndMarkMessageId(msgId)) return;
 
     NSString *text = [ZAIRStringVal(ZAIRIdSel(chat, "message")) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -899,6 +988,8 @@ static void ZAIRHandleIncomingChatEntity(id chat) {
     if (isGroup) {
         text = [NSString stringWithFormat:@"[%@]: %@", ZAIRSenderDisplayName(chat, threadId), text];
     }
+
+    ZAIRRecordStatus([NSString stringWithFormat:@"收到 %@ 新消息，准备调用 AI...", threadId]);
 
     NSTimeInterval delay = [ZAIRGetConfigValue(@"debounceSeconds") doubleValue];
     if (delay < 0.5) delay = 0.5;
@@ -946,6 +1037,29 @@ static void ZAIRHookInsertIncomingMsg(id self, SEL _cmd, id messages, id complet
     }
 }
 
+static void ZAIRHookAddChat(id self, SEL _cmd, id chat, id userId, BOOL willAlert, NSInteger fromSrc, id successBlock, id failureBlock) {
+    if (ZAIROrigAddChat) {
+        ZAIROrigAddChat(self, _cmd, chat, userId, willAlert, fromSrc, successBlock, failureBlock);
+    }
+    if (chat && ZAIRIsEnabled()) {
+        ZAIRHandleIncomingChatEntity(chat);
+    }
+}
+
+static void ZAIRHookAddChats(id self, SEL _cmd, id chats, id userId, BOOL willAlert, NSInteger fromSrc, id successBlock, id failureBlock) {
+    if (ZAIROrigAddChats) {
+        ZAIROrigAddChats(self, _cmd, chats, userId, willAlert, fromSrc, successBlock, failureBlock);
+    }
+    if (!chats || !ZAIRIsEnabled()) return;
+    if ([chats isKindOfClass:[NSArray class]]) {
+        for (id chat in (NSArray *)chats) {
+            ZAIRHandleIncomingChatEntity(chat);
+        }
+    } else {
+        ZAIRHandleIncomingChatEntity(chats);
+    }
+}
+
 #pragma mark - Friend Contact Fetcher (FriendFlowManager + InboxDataManager)
 
 @interface ZAIRContactEntry : NSObject
@@ -959,55 +1073,108 @@ static void ZAIRHookInsertIncomingMsg(id self, SEL _cmd, id messages, id complet
 
 static NSArray<ZAIRContactEntry *> *ZAIRLoadAllFriendsAndRecentUsers(void) {
     NSMutableDictionary<NSString *, ZAIRContactEntry *> *byUid = [NSMutableDictionary dictionary];
+    NSString *myUid = nil;
 
-    // 1. Primary: FriendFlowManager
+    // 1. Primary: FriendFlowManager (merge sorted non-blocked array + non-blocked dictionary so it works even before opening Contacts tab)
     Class friendMgrCls = NSClassFromString(@"FriendFlowManager");
     id friendMgr = ZAIRIdSel(friendMgrCls, "sharedFriendFlowManager");
-    NSArray *buddies = nil;
+    NSMutableArray *buddies = [NSMutableArray array];
     if (friendMgr) {
-        buddies = ZAIRIdSel(friendMgr, "copySortedNonBlockedFriendsArray");
-        if (![buddies isKindOfClass:[NSArray class]] || buddies.count == 0) {
-            buddies = ZAIRIdSel(friendMgr, "copySortedFriendsArray");
+        id sorted = ZAIRIdSel(friendMgr, "nonBlockedFriendSortedArray");
+        if ([sorted isKindOfClass:[NSArray class]] && ((NSArray *)sorted).count > 0) {
+            [buddies addObjectsFromArray:(NSArray *)sorted];
         }
-        if (![buddies isKindOfClass:[NSArray class]] || buddies.count == 0) {
-            id dict = ZAIRIdSel(friendMgr, "copyZaloContactDictionary");
-            if ([dict isKindOfClass:[NSDictionary class]]) {
-                buddies = [(NSDictionary *)dict allValues];
+        id nonBlockedDict = ZAIRIdSel(friendMgr, "copyNonBlockedFriendsDictionary");
+        if ([nonBlockedDict isKindOfClass:[NSDictionary class]] && ((NSDictionary *)nonBlockedDict).count > 0) {
+            [buddies addObjectsFromArray:[(NSDictionary *)nonBlockedDict allValues]];
+        }
+        if (buddies.count == 0) {
+            id fallbackArr = ZAIRIdSel(friendMgr, "copySortedNonBlockedFriendsArray");
+            if (![fallbackArr isKindOfClass:[NSArray class]] || ((NSArray *)fallbackArr).count == 0) {
+                fallbackArr = ZAIRIdSel(friendMgr, "copySortedFriendsArray");
+            }
+            if ([fallbackArr isKindOfClass:[NSArray class]] && ((NSArray *)fallbackArr).count > 0) {
+                [buddies addObjectsFromArray:(NSArray *)fallbackArr];
+            }
+        }
+        if (buddies.count == 0) {
+            id allDict = ZAIRIdSel(friendMgr, "copyZaloContactDictionary");
+            if ([allDict isKindOfClass:[NSDictionary class]] && ((NSDictionary *)allDict).count > 0) {
+                [buddies addObjectsFromArray:[(NSDictionary *)allDict allValues]];
             }
         }
     }
 
-    if ([buddies isKindOfClass:[NSArray class]]) {
-        for (id buddy in buddies) {
-            NSString *uid = ZAIRStringVal(ZAIRIdSel(buddy, "userid")) ?: ZAIRStringVal(ZAIRIdSel(buddy, "zaloid"));
-            if (!uid.length || [uid isEqualToString:@"0"]) continue;
-
-            NSString *contactName = ZAIRStringVal(ZAIRIdSel(buddy, "contactname"));
-            NSString *displayName = ZAIRStringVal(ZAIRIdSel(buddy, "displayname"));
-            NSString *title = contactName.length ? contactName : (displayName.length ? displayName : uid);
-
-            ZAIRContactEntry *entry = [ZAIRContactEntry new];
-            entry.uid = uid;
-            entry.name = title;
-            if (contactName.length && displayName.length && ![contactName isEqualToString:displayName]) {
-                entry.subtitle = [NSString stringWithFormat:@"%@ · %@", displayName, uid];
-            } else {
-                entry.subtitle = uid;
-            }
-            byUid[uid] = entry;
+    for (id buddy in buddies) {
+        // In Zalo BuddyEntity: `userid` is the logged-in owner's UID, while `zaloid` is the friend's UID!
+        NSString *ownerUid = ZAIRStringVal(ZAIRIdSel(buddy, "userid"));
+        if (!myUid.length && ownerUid.length && ![ownerUid isEqualToString:@"0"]) {
+            myUid = ownerUid;
         }
+        if (ZAIRBoolSel(buddy, "isDeactivated")) continue;
+
+        NSString *uid = ZAIRStringVal(ZAIRIdSel(buddy, "zaloid"));
+        if (!uid.length) {
+            uid = ZAIRStringVal(ZAIRIdSel(buddy, "getContactID"));
+        }
+        if (!uid.length || [uid isEqualToString:@"0"] || byUid[uid]) continue;
+        if (ownerUid.length && [uid isEqualToString:ownerUid]) continue;
+
+        NSString *contactName = ZAIRStringVal(ZAIRIdSel(buddy, "contactname"));
+        NSString *contactTitle = ZAIRStringVal(ZAIRIdSel(buddy, "getContactTitle"));
+        NSString *displayName = ZAIRStringVal(ZAIRIdSel(buddy, "displayname"));
+        NSString *title = contactName.length ? contactName : (contactTitle.length ? contactTitle : (displayName.length ? displayName : uid));
+
+        ZAIRContactEntry *entry = [ZAIRContactEntry new];
+        entry.uid = uid;
+        entry.name = title;
+        if (displayName.length && ![title isEqualToString:displayName]) {
+            entry.subtitle = [NSString stringWithFormat:@"%@ · %@", displayName, uid];
+        } else {
+            entry.subtitle = uid;
+        }
+        byUid[uid] = entry;
     }
 
-    // 2. Supplement: InboxDataManager recent 1-on-1 conversations
+    // 2. Supplement: InboxDataManager recent 1-on-1 conversations (inboxList is InboxEntityList, not NSArray)
     Class inboxMgrCls = NSClassFromString(@"InboxDataManager");
     id inboxMgr = ZAIRIdSel(inboxMgrCls, "sharedInboxDataManager");
     id inboxList = inboxMgr ? ZAIRIdSel(inboxMgr, "inboxList") : nil;
+    NSArray *inboxItems = nil;
     if ([inboxList isKindOfClass:[NSArray class]]) {
-        for (id inbox in (NSArray *)inboxList) {
-            if (ZAIRBoolSel(inbox, "isGroupMessage") || ZAIRBoolSel(inbox, "isRoomMessage")) continue;
+        inboxItems = (NSArray *)inboxList;
+    } else if (inboxList) {
+        id singleDict = ZAIRIdSel(inboxList, "shallowCloneSingleDict");
+        if ([singleDict isKindOfClass:[NSDictionary class]] && ((NSDictionary *)singleDict).count > 0) {
+            inboxItems = [(NSDictionary *)singleDict allValues];
+        } else {
+            id cloned = ZAIRIdSel(inboxList, "shallowClone");
+            if ([cloned isKindOfClass:[NSArray class]]) {
+                inboxItems = (NSArray *)cloned;
+            }
+        }
+    }
+
+    if ([inboxItems isKindOfClass:[NSArray class]]) {
+        for (id inbox in inboxItems) {
+            if (ZAIRBoolSel(inbox, "isGroupMessage") ||
+                ZAIRBoolSel(inbox, "isRoomMessage") ||
+                ZAIRBoolSel(inbox, "isInvitationBox") ||
+                ZAIRBoolSel(inbox, "isDefaultMessage")) {
+                continue;
+            }
+            NSString *ownerUid = ZAIRStringVal(ZAIRIdSel(inbox, "userid"));
+            if (!myUid.length && ownerUid.length && ![ownerUid isEqualToString:@"0"]) {
+                myUid = ownerUid;
+            }
             NSString *uid = ZAIRStringVal(ZAIRIdSel(inbox, "threadid"));
             if (!uid.length || [uid isEqualToString:@"0"] || byUid[uid]) continue;
-            NSString *dn = ZAIRStringVal(ZAIRSafeKVC(inbox, @"_displayname"));
+            if ((myUid.length && [uid isEqualToString:myUid]) ||
+                (ownerUid.length && [uid isEqualToString:ownerUid])) {
+                continue;
+            }
+
+            NSString *dn = ZAIRStringVal(ZAIRIdSel(inbox, "_displayname")) ?: ZAIRStringVal(ZAIRSafeKVC(inbox, @"_displayname"));
             if (!dn.length && friendMgr) {
                 SEL dnSel = sel_registerName("displayNameForUserID:");
                 if ([friendMgr respondsToSelector:dnSel]) {
@@ -1348,6 +1515,87 @@ static NSArray<ZAIRContactEntry *> *ZAIRLoadAllFriendsAndRecentUsers(void) {
 
 @end
 
+#pragma mark - UI: System Prompt / Persona Editor
+
+@interface ZAIRSystemPromptVC : UIViewController
+@property (nonatomic, copy) void (^onSaved)(void);
+@end
+
+@implementation ZAIRSystemPromptVC {
+    UITextView *_textView;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = ZAIRText(@"人设与回复限制", @"Tính cách & Giới hạn", @"Persona & Rules");
+    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+
+    self.navigationItem.rightBarButtonItem =
+        [[UIBarButtonItem alloc] initWithTitle:ZAIRText(@"保存", @"Lưu", @"Save")
+                                         style:UIBarButtonItemStyleDone
+                                        target:self
+                                        action:@selector(didSave)];
+
+    UILabel *hint = [UILabel new];
+    hint.numberOfLines = 0;
+    hint.font = [UIFont systemFontOfSize:13.0];
+    hint.textColor = [UIColor secondaryLabelColor];
+    hint.text = ZAIRText(
+        @"此提示词仅用于自动回复（问答测试不注入）。代码层已强制单会话隔离，AI 绝不会读取其他好友或群聊的对话内容。",
+        @"Prompt này chỉ áp dụng cho tự động trả lời. Mã nguồn đã cách ly nghiêm ngặt từng hội thoại, AI không thể đọc nội dung cuộc trò chuyện khác.",
+        @"Applied to auto-replies only. Conversations are strictly isolated in code so AI never accesses other chats."
+    );
+    hint.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:hint];
+
+    _textView = [UITextView new];
+    _textView.font = [UIFont systemFontOfSize:15.0];
+    _textView.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    _textView.textColor = [UIColor labelColor];
+    _textView.layer.cornerRadius = 12.0;
+    _textView.textContainerInset = UIEdgeInsetsMake(12.0, 10.0, 12.0, 10.0);
+    NSString *cur = ZAIRStringVal(ZAIRGetConfigValue(@"systemPrompt"));
+    _textView.text = cur.length ? cur : ZAIRDefaultSystemPrompt();
+    _textView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_textView];
+
+    UIButton *resetBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [resetBtn setTitle:ZAIRText(@"恢复默认（A Hai(阿海) · 温柔简短）", @"Khôi phục mặc định (A Hai)", @"Reset to Default (A Hai)")
+              forState:UIControlStateNormal];
+    resetBtn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+    [resetBtn addTarget:self action:@selector(didReset) forControlEvents:UIControlEventTouchUpInside];
+    resetBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:resetBtn];
+
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [hint.topAnchor constraintEqualToAnchor:safe.topAnchor constant:14.0],
+        [hint.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16.0],
+        [hint.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16.0],
+
+        [_textView.topAnchor constraintEqualToAnchor:hint.bottomAnchor constant:12.0],
+        [_textView.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16.0],
+        [_textView.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16.0],
+        [_textView.heightAnchor constraintEqualToConstant:200.0],
+
+        [resetBtn.topAnchor constraintEqualToAnchor:_textView.bottomAnchor constant:14.0],
+        [resetBtn.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
+    ]];
+}
+
+- (void)didReset {
+    _textView.text = ZAIRDefaultSystemPrompt();
+}
+
+- (void)didSave {
+    NSString *trimmed = [_textView.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    ZAIRSetConfigValue(@"systemPrompt", trimmed.length ? trimmed : ZAIRDefaultSystemPrompt());
+    if (self.onSaved) self.onSaved();
+    [self.navigationController popViewControllerAnimated:YES];
+}
+
+@end
+
 #pragma mark - UI: Main AI Reply Settings View Controller
 
 @interface ZAIRSettingsViewController : UITableViewController
@@ -1389,17 +1637,25 @@ static NSArray<ZAIRContactEntry *> *ZAIRLoadAllFriendsAndRecentUsers(void) {
     if (section == 0) return 1; // Master switch
     if (section == 1) return ZAIRProvidersSnapshot().count + 2; // Providers + Add + Q&A Test
     if (section == 2) return 4; // Single chat switch, Whitelist picker, Group switch, Group @me switch
-    return 2; // Context enabled, Context count
+    return 3; // System prompt / Persona, Context enabled, Context count
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (section == 0) return ZAIRText(@"总控", @"Điều khiển", @"General");
     if (section == 1) return ZAIRText(@"模型厂商（点击切换当前 / 信息按钮编辑）", @"Nhà cung cấp AI", @"AI Providers");
     if (section == 2) return ZAIRText(@"回复范围（安全白名单）", @"Phạm vi trả lời", @"Reply Scope");
-    return ZAIRText(@"关联上下文", @"Ngữ cảnh hội thoại", @"Conversation Context");
+    return ZAIRText(@"人设与上下文", @"Tính cách & Ngữ cảnh", @"Persona & Context");
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) {
+        NSString *st = ZAIRGetLastStatus();
+        if (st.length) {
+            return [NSString stringWithFormat:@"%@ %@",
+                    ZAIRText(@"最近状态：", @"Trạng thái gần đây:", @"Last status:"), st];
+        }
+        return nil;
+    }
     if (section == 1) {
         return ZAIRText(
             @"自动回复按列表顺序失败切换；若遇到 401/403 鉴权失败将自动暂停该厂商，更新密钥或问答测试通过后恢复。",
@@ -1412,6 +1668,13 @@ static NSArray<ZAIRContactEntry *> *ZAIRLoadAllFriendsAndRecentUsers(void) {
             @"好友默认白名单模式：白名单为空时绝不回复任何好友。群聊范围独立控制。",
             @"Mặc định danh sách trắng: khi trống sẽ không trả lời bất kỳ bạn bè nào.",
             @"Default whitelist mode: empty whitelist never replies to any friend. Group scope is independent."
+        );
+    }
+    if (section == 3) {
+        return ZAIRText(
+            @"严格按当前会话隔离上下文，绝不读取或混入其他好友/群聊的对话内容。",
+            @"Ngữ cảnh được cách ly nghiêm ngặt theo từng cuộc trò chuyện, không bao giờ đọc nội dung hội thoại khác.",
+            @"Context is strictly isolated per conversation and never accesses other chats."
         );
     }
     return nil;
@@ -1503,6 +1766,14 @@ static NSArray<ZAIRContactEntry *> *ZAIRLoadAllFriendsAndRecentUsers(void) {
         }
     } else if (indexPath.section == 3) {
         if (indexPath.row == 0) {
+            NSString *curPrompt = ZAIRStringVal(ZAIRGetConfigValue(@"systemPrompt"));
+            BOOL isDefault = (!curPrompt.length || [curPrompt isEqualToString:ZAIRDefaultSystemPrompt()]);
+            cell.textLabel.text = ZAIRText(@"人设与回复限制", @"Tính cách & Giới hạn", @"Persona & Rules");
+            cell.detailTextLabel.text = isDefault
+                ? ZAIRText(@"A Hai(阿海) · 温柔简短", @"A Hai · Ngắn & dịu dàng", @"A Hai · Short & Gentle")
+                : ZAIRText(@"已自定义", @"Tùy chỉnh", @"Custom");
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        } else if (indexPath.row == 1) {
             cell.textLabel.text = ZAIRText(@"启用关联上下文", @"Bật ngữ cảnh hội thoại", @"Include Recent Context");
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             UISwitch *sw = [UISwitch new];
@@ -1549,7 +1820,14 @@ static NSArray<ZAIRContactEntry *> *ZAIRLoadAllFriendsAndRecentUsers(void) {
             [weakSelf.tableView reloadData];
         };
         [self.navigationController pushViewController:vc animated:YES];
-    } else if (indexPath.section == 3 && indexPath.row == 1) {
+    } else if (indexPath.section == 3 && indexPath.row == 0) {
+        ZAIRSystemPromptVC *vc = [ZAIRSystemPromptVC new];
+        __weak typeof(self) weakSelf = self;
+        vc.onSaved = ^{
+            [weakSelf.tableView reloadData];
+        };
+        [self.navigationController pushViewController:vc animated:YES];
+    } else if (indexPath.section == 3 && indexPath.row == 2) {
         [self chooseContextCount];
     }
 }
@@ -1692,6 +1970,29 @@ void ZAIRInstall(void) {
         if (orig != (IMP)ZAIRHookInsertIncomingMsg) {
             ZAIROrigInsertIncomingMsg = (void (*)(id, SEL, id, id))orig;
             method_setImplementation(m, (IMP)ZAIRHookInsertIncomingMsg);
+        }
+    }
+
+    // Also hook ChatDataFlow incoming entrypoints so messages received while chat VC is closed are never missed
+    Class flowCls = NSClassFromString(@"ChatDataFlow");
+    if (flowCls) {
+        SEL addChatSel = sel_registerName("addChat:byUserId:willAlert:fromSrc:insertDBsuccess:insertDBFailure:");
+        Method mAdd = class_getInstanceMethod(flowCls, addChatSel);
+        if (mAdd) {
+            IMP orig = method_getImplementation(mAdd);
+            if (orig != (IMP)ZAIRHookAddChat) {
+                ZAIROrigAddChat = (void (*)(id, SEL, id, id, BOOL, NSInteger, id, id))orig;
+                method_setImplementation(mAdd, (IMP)ZAIRHookAddChat);
+            }
+        }
+        SEL addChatsSel = sel_registerName("addChats:byUserId:willAlert:fromSrc:insertDBsuccess:insertDBFailure:");
+        Method mAdds = class_getInstanceMethod(flowCls, addChatsSel);
+        if (mAdds) {
+            IMP orig = method_getImplementation(mAdds);
+            if (orig != (IMP)ZAIRHookAddChats) {
+                ZAIROrigAddChats = (void (*)(id, SEL, id, id, BOOL, NSInteger, id, id))orig;
+                method_setImplementation(mAdds, (IMP)ZAIRHookAddChats);
+            }
         }
     }
 
