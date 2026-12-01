@@ -28,16 +28,17 @@ Tweak mở rộng tính năng toàn diện dành cho Zalo trên iOS (`vn.com.vng
 
 ## Hướng dẫn cài đặt
 
-Tải tệp `ZolaRK.dylib` mới nhất tại mục [Releases](https://github.com/FadedRK/ZolaRK/releases).
+Truy cập mục [Releases](https://github.com/FadedRK/ZolaRK/releases) và tải tệp phù hợp với thiết bị của bạn:
 
-### Cách 1: TrollStore + TrollFools (Khuyên dùng, không cần Jailbreak)
+### Cách 1: TrollStore / TrollFools (Không cần Jailbreak, tải `.dylib`)
 1. Cài đặt Zalo bản chính thức từ App Store.
-2. Mở **TrollFools** và chọn **Zalo** trong danh sách ứng dụng.
-3. Chọn **Inject**, sau đó chọn tệp `ZolaRK.dylib` đã tải về.
-4. Đóng hoàn toàn ứng dụng Zalo chạy ngầm và mở lại.
+2. Tải `ZolaRK.dylib`, mở **TrollFools** và chọn **Zalo** trong danh sách ứng dụng.
+3. Chọn **Inject**, chọn tệp `ZolaRK.dylib`, sau đó đóng hoàn toàn Zalo chạy ngầm và mở lại.
+4. Thiết bị không có TrollStore có thể dùng Sideloadly / ESign / Feather để chèn `ZolaRK.dylib` vào tệp `.ipa` Zalo đã giải mã rồi ký và cài đặt.
 
-### Cách 2: Sideload (Thiết bị không có TrollStore)
-Sử dụng Sideloadly / ESign / Feather để chèn `ZolaRK.dylib` vào tệp `.ipa` Zalo đã giải mã, sau đó ký lại và cài đặt.
+### Cách 2: Thiết bị đã Jailbreak (Tải gói `.deb`)
+- **Jailbreak Rootless** (Dopamine / palera1n Rootless, iOS 15+): Tải `ZolaRK_v1.0.0_rootless.deb` (`iphoneos-arm64`), cài đặt qua Sileo / Zebra và Respring.
+- **Jailbreak Rootful** (palera1n Rootful / checkra1n / unc0ver...): Tải `ZolaRK_v1.0.0_rootful.deb` (`iphoneos-arm`), cài đặt qua Sileo / Zebra / Cydia và Respring.
 
 ## Hướng dẫn sử dụng
 

@@ -63,7 +63,11 @@ jobs:
           echo "$ARCHS" | grep -qw arm64
           echo "$ARCHS" | grep -qw arm64e
           echo "Verified architectures: $ARCHS"
-          ls -lh dist/ZolaRK.dylib
+
+          python3 dylib/build_deb.py
+          test -f "dist/ZolaRK_v${VERSION}_rootless.deb"
+          test -f "dist/ZolaRK_v${VERSION}_rootful.deb"
+          ls -lh dist/
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main'
@@ -84,6 +88,12 @@ jobs:
             NOTES="ZolaRK $TAG"
           fi
 
+          ASSETS=(
+            "dist/ZolaRK.dylib"
+            "dist/ZolaRK_v${VERSION}_rootless.deb"
+            "dist/ZolaRK_v${VERSION}_rootful.deb"
+          )
+
           # Create the tag ref explicitly before publishing the release.
           if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
             git tag "$TAG" "$GITHUB_SHA"
@@ -91,7 +101,7 @@ jobs:
           fi
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ZolaRK.dylib \
+            gh release upload "$TAG" "${ASSETS[@]}" \
               --repo "$GITHUB_REPOSITORY" \
               --clobber
 
@@ -103,7 +113,7 @@ jobs:
               --draft=false \
               --prerelease=false
           else
-            gh release create "$TAG" dist/ZolaRK.dylib \
+            gh release create "$TAG" "${ASSETS[@]}" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "ZolaRK $TAG" \

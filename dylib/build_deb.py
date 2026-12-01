@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import gzip
 import io
+import math
 import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-PKGROOT = ROOT / ".theos" / "deb-package"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 if not VERSION:
@@ -22,56 +22,79 @@ if not DYLIB.is_file():
 if not PLIST.is_file():
     raise SystemExit(f"Missing package filter: {PLIST}")
 
-CONTROL = f"""Package: com.fadedrk.zolark
-Name: ZolaRK
-Version: {VERSION}
-Architecture: iphoneos-arm64
-Maintainer: FadedRK
-Section: Tweaks
-Priority: optional
-Description: ZolaRK Chinese localization, anti-recall, theme customization, and voice pack enhancements for Zalo.
-Homepage: https://github.com/FadedRK/ZolaRK
-""".encode("utf-8")
 
-
-def control_tar_gz() -> bytes:
-    info = tarfile.TarInfo("control")
+def _make_dir_info(arcname: str) -> tarfile.TarInfo:
+    info = tarfile.TarInfo(arcname)
+    info.type = tarfile.DIRTYPE
+    info.mode = 0o755
     info.uid = 0
     info.gid = 0
-    info.uname = ""
-    info.gname = ""
-    info.mode = 0o644
+    info.uname = "root"
+    info.gname = "wheel"
     info.mtime = 0
-    info.size = len(CONTROL)
+    return info
+
+
+def _make_file_info(arcname: str, data: bytes, mode: int) -> tarfile.TarInfo:
+    info = tarfile.TarInfo(arcname)
+    info.type = tarfile.REGTYPE
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    info.uname = "root"
+    info.gname = "wheel"
+    info.mtime = 0
+    info.size = len(data)
+    return info
+
+
+def build_control_tar_gz(architecture: str, installed_size_kb: int) -> bytes:
+    control_text = (
+        "Package: com.fadedrk.zolark\n"
+        "Name: ZolaRK\n"
+        f"Version: {VERSION}\n"
+        f"Architecture: {architecture}\n"
+        "Author: FadedRK\n"
+        "Maintainer: FadedRK\n"
+        "Section: Tweaks\n"
+        "Priority: optional\n"
+        f"Installed-Size: {installed_size_kb}\n"
+        "Description: Feature-rich enhancement tweak for Zalo on iOS "
+        "(anti-recall, voice packs, local message editor, AI auto-reply, localization & themes). "
+        "Pure Objective-C Runtime, zero Substrate dependency.\n"
+        "Homepage: https://github.com/FadedRK/ZolaRK\n"
+    ).encode("utf-8")
 
     raw = io.BytesIO()
-    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as stream:
-        with tarfile.open(fileobj=stream, mode="w") as archive:
-            archive.addfile(info, io.BytesIO(CONTROL))
+    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz:
+        with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as archive:
+            archive.addfile(_make_dir_info("./"))
+            archive.addfile(_make_file_info("./control", control_text, 0o644), io.BytesIO(control_text))
     return raw.getvalue()
 
 
-def data_tar_gz(files: list[tuple[Path, str]]) -> bytes:
+def build_data_tar_gz(prefix_dirs: list[str], dylib_bytes: bytes, plist_bytes: bytes) -> bytes:
     raw = io.BytesIO()
-
-    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as stream:
-        with tarfile.open(fileobj=stream, mode="w") as archive:
-            for source, arcname in files:
-                info = archive.gettarinfo(str(source), arcname=arcname)
-                info.uid = 0
-                info.gid = 0
-                info.uname = ""
-                info.gname = ""
-                info.mtime = 0
-
-                with source.open("rb") as input_stream:
-                    archive.addfile(info, input_stream)
-
+    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz:
+        with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as archive:
+            archive.addfile(_make_dir_info("./"))
+            current = "."
+            for part in prefix_dirs:
+                current = f"{current}/{part}"
+                archive.addfile(_make_dir_info(f"{current}/"))
+            archive.addfile(
+                _make_file_info(f"{current}/ZolaRK.dylib", dylib_bytes, 0o755),
+                io.BytesIO(dylib_bytes),
+            )
+            archive.addfile(
+                _make_file_info(f"{current}/ZolaRK.plist", plist_bytes, 0o644),
+                io.BytesIO(plist_bytes),
+            )
     return raw.getvalue()
 
 
 def ar_member(name: str, data: bytes) -> bytes:
-    name_field = (name + "/")[:16].ljust(16)
+    name_field = name[:16].ljust(16)
     header = (
         f"{name_field}"
         f"{0:<12}"
@@ -79,7 +102,7 @@ def ar_member(name: str, data: bytes) -> bytes:
         f"{0:<6}"
         f"{0o100644:<8o}"
         f"{len(data):<10}"
-    ).encode("ascii") + bytes([96, 10])
+    ).encode("ascii") + b"`\n"
 
     if len(header) != 60:
         raise ValueError(f"Invalid ar header length: {len(header)}")
@@ -87,25 +110,15 @@ def ar_member(name: str, data: bytes) -> bytes:
     return header + data + (b"\n" if len(data) % 2 else b"")
 
 
-def build_deb() -> Path:
-    package_root = PKGROOT / "Library" / "MobileSubstrate" / "DynamicLibraries"
-    package_root.mkdir(parents=True, exist_ok=True)
+def build_variant(variant: str, architecture: str, prefix_dirs: list[str]) -> Path:
+    dylib_bytes = DYLIB.read_bytes()
+    plist_bytes = PLIST.read_bytes()
+    installed_size_kb = max(1, math.ceil((len(dylib_bytes) + len(plist_bytes)) / 1024))
 
-    package_dylib = package_root / "ZolaRK.dylib"
-    package_plist = package_root / "ZolaRK.plist"
+    control_data = build_control_tar_gz(architecture, installed_size_kb)
+    data_data = build_data_tar_gz(prefix_dirs, dylib_bytes, plist_bytes)
 
-    package_dylib.write_bytes(DYLIB.read_bytes())
-    package_plist.write_bytes(PLIST.read_bytes())
-
-    control_data = control_tar_gz()
-    data_data = data_tar_gz(
-        [
-            (package_dylib, "Library/MobileSubstrate/DynamicLibraries/ZolaRK.dylib"),
-            (package_plist, "Library/MobileSubstrate/DynamicLibraries/ZolaRK.plist"),
-        ]
-    )
-
-    output = DIST / f"com.fadedrk.zolark_{VERSION}_iphoneos-arm64.deb"
+    output = DIST / f"ZolaRK_v{VERSION}_{variant}.deb"
     output.parent.mkdir(parents=True, exist_ok=True)
 
     with output.open("wb") as stream:
@@ -114,13 +127,24 @@ def build_deb() -> Path:
         stream.write(ar_member("control.tar.gz", control_data))
         stream.write(ar_member("data.tar.gz", data_data))
 
-    print(f"Built {output}")
-    print(f"Package size: {output.stat().st_size} bytes")
-    print(f"control.tar.gz: {len(control_data)} bytes")
-    print(f"data.tar.gz: {len(data_data)} bytes")
-
+    print(f"Built {output.name} ({architecture}, {output.stat().st_size} bytes)")
     return output
 
 
+def build_all() -> list[Path]:
+    return [
+        build_variant(
+            variant="rootless",
+            architecture="iphoneos-arm64",
+            prefix_dirs=["var", "jb", "Library", "MobileSubstrate", "DynamicLibraries"],
+        ),
+        build_variant(
+            variant="rootful",
+            architecture="iphoneos-arm",
+            prefix_dirs=["Library", "MobileSubstrate", "DynamicLibraries"],
+        ),
+    ]
+
+
 if __name__ == "__main__":
-    build_deb()
+    build_all()

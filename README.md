@@ -28,16 +28,17 @@
 
 ## 安装方式
 
-前往本仓库 [Releases](https://github.com/FadedRK/ZolaRK/releases) 页面下载最新的 `ZolaRK.dylib`。
+前往本仓库 [Releases](https://github.com/FadedRK/ZolaRK/releases) 页面，按设备环境选择对应产物：
 
-### 方式一：TrollStore + TrollFools（推荐，无需越狱）
+### 方式一：TrollStore / TrollFools（巨魔用户，下载 `.dylib`）
 1. 在设备上安装 App Store 正版 Zalo。
-2. 打开 **TrollFools**，在应用列表中选择 **Zalo**。
-3. 点击注入（Inject），选择下载好的 `ZolaRK.dylib`。
-4. 划掉后台重新打开 Zalo 即可生效。
+2. 下载 `ZolaRK.dylib`，打开 **TrollFools** 并在应用列表中选择 **Zalo**。
+3. 点击注入（Inject）选择 `ZolaRK.dylib`，划掉后台重新打开 Zalo 即可生效。
+4. 非巨魔自签设备可使用 Sideloadly / ESign / Feather 将 `ZolaRK.dylib` 注入已砸壳的 Zalo `.ipa` 后签名安装。
 
-### 方式二：自签打包（非巨魔设备）
-使用 Sideloadly / ESign / Feather 等工具将 `ZolaRK.dylib` 注入已砸壳的 Zalo `.ipa` 后重新签名安装。
+### 方式二：越狱设备（下载 `.deb` 安装包）
+- **Rootless 无根越狱**（Dopamine / palera1n Rootless，iOS 15+）：下载 `ZolaRK_v1.0.0_rootless.deb`（`iphoneos-arm64`），使用 Sileo / Zebra 安装后注销生效。
+- **Rootful 有根越狱**（palera1n Rootful / checkra1n / unc0ver 等）：下载 `ZolaRK_v1.0.0_rootful.deb`（`iphoneos-arm`），使用 Sileo / Zebra / Cydia 安装后注销生效。
 
 ## 使用说明
 
