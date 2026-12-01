@@ -46,8 +46,10 @@ jobs:
       - name: Embed translations
         run: python3 dylib/build_embed.py
 
-      - name: Build universal arm64/arm64e dylib
+      - name: Build universal arm64/arm64e dylib & .deb packages
         shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           make -C dylib clean
