@@ -98,7 +98,8 @@ static NSString *ZTHCopyImage(UIImage *image, NSString *name) {
 
 static NSString *ZTHCurrentLanguage(void) {
     NSString *lang = [[NSUserDefaults standardUserDefaults] stringForKey:@"ZolaAntiRecallInterfaceLanguage"];
-    return lang.length ? lang : @"zh";
+    if ([lang isEqualToString:@"zh"] || [lang isEqualToString:@"en"]) return lang;
+    return @"vi";
 }
 
 static NSString *ZTHText(NSString *zh, NSString *en, NSString *vi) {

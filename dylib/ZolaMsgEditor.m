@@ -28,8 +28,8 @@ static void (*ZMEOrigConfigContextCell)(id, SEL, id, id) = NULL;
 
 static NSString *ZMELanguage(void) {
     NSString *lang = [[NSUserDefaults standardUserDefaults] stringForKey:ZMELanguageDefaultsKey];
-    if ([lang isEqualToString:@"vi"] || [lang isEqualToString:@"en"]) return lang;
-    return @"zh";
+    if ([lang isEqualToString:@"zh"] || [lang isEqualToString:@"en"]) return lang;
+    return @"vi";
 }
 
 static NSString *ZMELocalized(NSString *zh, NSString *vi, NSString *en) {

@@ -64,3 +64,12 @@ make FINALPACKAGE=1
 ## 免责声明
 
 本项目仅供 iOS 逆向技术研究与个人学习交流使用，与 VNG Corporation 及 Zalo 官方无任何关联。请遵守当地法律法规与平台使用条款，因使用本项目产生的任何后果由使用者自行承担。
+
+## 交流与反馈
+
+- **Telegram 频道**：[https://t.me/zolark6](https://t.me/zolark6)
+- **Telegram 交流群组**：[https://t.me/zolark66](https://t.me/zolark66)
+
+## 开源协议
+
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE) 开源协议发布。你可以自由使用、修改与分发本项目代码，但任何衍生作品亦须遵循 GPL-3.0 协议并开源完整源代码。

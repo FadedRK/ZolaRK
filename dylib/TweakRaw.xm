@@ -187,8 +187,8 @@ static BOOL ZLCNValidString(NSString *s) {
 
 static NSString *ZLCNLanguage(void) {
     NSString *lang = [[NSUserDefaults standardUserDefaults] stringForKey:ZLCNLanguageKey];
-    if ([lang isEqualToString:@"vi"] || [lang isEqualToString:@"en"]) return lang;
-    return @"zh";
+    if ([lang isEqualToString:@"zh"] || [lang isEqualToString:@"en"]) return lang;
+    return @"vi";
 }
 
 
@@ -396,7 +396,7 @@ static void ZLCNInit(void) {
 
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
         if (![d objectForKey:ZLCNLanguageKey]) {
-            [d setObject:@"zh" forKey:ZLCNLanguageKey];
+            [d setObject:@"vi" forKey:ZLCNLanguageKey];
         }
         if (![d objectForKey:@"ZolaAntiRecallEnabled"]) {
             [d setBool:YES forKey:@"ZolaAntiRecallEnabled"];

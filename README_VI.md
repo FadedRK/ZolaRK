@@ -61,3 +61,12 @@ Tệp xuất ra nằm tại `dylib/.theos/obj/ZolaRK.dylib`.
 ## Tuyên bố miễn trừ trách nhiệm
 
 Dự án này chỉ phục vụ mục đích nghiên cứu kỹ thuật dịch ngược iOS và học tập cá nhân, không có bất kỳ mối liên hệ nào với VNG Corporation hay Zalo. Vui lòng tuân thủ pháp luật địa phương và điều khoản sử dụng của nền tảng; mọi hậu quả phát sinh từ việc sử dụng dự án do người dùng tự chịu trách nhiệm.
+
+## Cộng đồng & Kênh thông báo
+
+- **Kênh Telegram**: [https://t.me/zolark6](https://t.me/zolark6)
+- **Nhóm trao đổi Telegram**: [https://t.me/zolark66](https://t.me/zolark66)
+
+## Giấy phép mã nguồn mở
+
+Dự án được phát hành theo giấy phép [GNU General Public License v3.0 (GPL-3.0)](./LICENSE).

@@ -259,12 +259,12 @@ static NSString *ZARLanguage(void) {
         [[NSUserDefaults standardUserDefaults]
             stringForKey:@"ZolaAntiRecallInterfaceLanguage"];
 
-    if ([language isEqualToString:@"vi"] ||
+    if ([language isEqualToString:@"zh"] ||
         [language isEqualToString:@"en"]) {
         return language;
     }
 
-    return @"zh";
+    return @"vi";
 }
 
 static NSString *ZARMediaBadgeText(void) {
@@ -813,7 +813,7 @@ static NSString *ZARSettingText(NSString *zh, NSString *vi, NSString *en) {
     if (section == 0) return 2; // 消息防撤回
     if (section == 1) return 4; // 增强功能
     if (section == 2) return 2; // 外观与语言
-    return 1;                   // 关于
+    return 3;                   // 关于（GitHub、Telegram 频道、Telegram 群组）
 }
 
 - (NSString *)tableView:(UITableView *)tableView
@@ -841,11 +841,7 @@ static NSString *ZARSettingText(NSString *zh, NSString *vi, NSString *en) {
         );
     }
     if (section == 3) {
-        return ZARSettingText(
-            @"ZolaRK · 纯 Objective-C Runtime 实现，零 Substrate 依赖",
-            @"ZolaRK · Objective-C Runtime thuần, không phụ thuộc Substrate",
-            @"ZolaRK · Pure Objective-C Runtime, zero Substrate dependency"
-        );
+        return [NSString stringWithFormat:@"ZolaRK v%@ · by FadedRK · GPL-3.0", ZRKVersionString];
     }
     return nil;
 }
@@ -926,10 +922,25 @@ static NSString *ZARSettingText(NSString *zh, NSString *vi, NSString *en) {
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         }
     } else {
-        cell.textLabel.text = @"ZolaRK";
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"v%@", ZRKVersionString];
-        cell.imageView.image = ZRKSettingsIcon(@"info.circle.fill", [UIColor systemGrayColor]);
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"GitHub";
+            cell.detailTextLabel.text = @"FadedRK/ZolaRK";
+            cell.imageView.image = ZRKSettingsIcon(@"chevron.left.forwardslash.chevron.right",
+                                                   [UIColor colorWithRed:0.20 green:0.22 blue:0.26 alpha:1.0]);
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        } else if (indexPath.row == 1) {
+            cell.textLabel.text = ZARSettingText(@"Telegram 频道", @"Kênh Telegram", @"Telegram Channel");
+            cell.detailTextLabel.text = @"@zolark6";
+            cell.imageView.image = ZRKSettingsIcon(@"paperplane.fill",
+                                                   [UIColor colorWithRed:0.15 green:0.65 blue:0.88 alpha:1.0]);
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        } else {
+            cell.textLabel.text = ZARSettingText(@"Telegram 群组", @"Nhóm Telegram", @"Telegram Group");
+            cell.detailTextLabel.text = @"@zolark66";
+            cell.imageView.image = ZRKSettingsIcon(@"bubble.left.and.bubble.right.fill",
+                                                   [UIColor colorWithRed:0.15 green:0.65 blue:0.88 alpha:1.0]);
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        }
     }
 
     return cell;
@@ -1001,20 +1012,10 @@ static NSString *ZARSettingText(NSString *zh, NSString *vi, NSString *en) {
     [self presentViewController:confirm animated:YES completion:nil];
 }
 
-- (void)showAboutAlert {
-    NSString *msg = [NSString stringWithFormat:
-        ZARSettingText(@"版本：v%@\nZalo 版本：%@\n项目地址：github.com/FadedRK/ZolaRK",
-                       @"Phiên bản: v%@\nZalo: %@\nKho mã: github.com/FadedRK/ZolaRK",
-                       @"Version: v%@\nZalo: %@\nRepo: github.com/FadedRK/ZolaRK"),
-        ZRKVersionString,
-        ZLCNCurrentZaloVersion() ?: @"unknown"];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"ZolaRK"
-                                                                   message:msg
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:ZARSettingText(@"好", @"OK", @"OK")
-                                              style:UIAlertActionStyleDefault
-                                            handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+- (void)openExternalURLString:(NSString *)urlString {
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url) return;
+    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
 - (void)chooseLanguage {
@@ -1060,7 +1061,13 @@ static NSString *ZARSettingText(NSString *zh, NSString *vi, NSString *en) {
             [self chooseLanguage];
         }
     } else if (indexPath.section == 3) {
-        [self showAboutAlert];
+        if (indexPath.row == 0) {
+            [self openExternalURLString:@"https://github.com/FadedRK/ZolaRK"];
+        } else if (indexPath.row == 1) {
+            [self openExternalURLString:@"https://t.me/zolark6"];
+        } else if (indexPath.row == 2) {
+            [self openExternalURLString:@"https://t.me/zolark66"];
+        }
     }
 }
 

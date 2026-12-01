@@ -56,8 +56,8 @@ static NSString *ZAIRGetLastStatus(void) {
 
 static NSString *ZAIRLang(void) {
     NSString *lang = [[NSUserDefaults standardUserDefaults] stringForKey:ZAIRLanguageKey];
-    if ([lang isEqualToString:@"vi"] || [lang isEqualToString:@"en"]) return lang;
-    return @"zh";
+    if ([lang isEqualToString:@"zh"] || [lang isEqualToString:@"en"]) return lang;
+    return @"vi";
 }
 
 static NSString *ZAIRText(NSString *zh, NSString *vi, NSString *en) {
