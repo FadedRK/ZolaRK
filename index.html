@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ZolaRK Official APT Repo</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f2f2f7;
+      --card: rgba(255, 255, 255, 0.88);
+      --text: #1c1c1e;
+      --muted: #6e6e73;
+      --accent: #007aff;
+      --border: rgba(60, 60, 67, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --card: rgba(28, 28, 30, 0.88);
+        --text: #f2f2f7;
+        --muted: #98989d;
+        --accent: #0a84ff;
+        --border: rgba(255, 255, 255, 0.12);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 560px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px 20px;
+      margin-bottom: 16px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .repo-url {
+      display: block;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(120, 120, 128, 0.12);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      word-break: break-all;
+      color: var(--text);
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .btn {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      padding: 12px 14px;
+      border-radius: 14px;
+      font-weight: 600;
+      font-size: 15px;
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn.secondary {
+      background: rgba(120, 120, 128, 0.16);
+      color: var(--text);
+    }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+    li { margin-bottom: 6px; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .pill {
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(0, 122, 255, 0.12);
+      padding: 7px 12px;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>ZolaRK Repo</h1>
+      <p class="sub">ZolaRK Official APT Repository · Rootless (<code>iphoneos-arm64</code>) &amp; Rootful (<code>iphoneos-arm</code>)</p>
+      <code class="repo-url">https://fadedrk.github.io/ZolaRK/</code>
+      <div class="btn-grid">
+        <a class="btn" href="sileo://source/https://fadedrk.github.io/ZolaRK/">Add to Sileo</a>
+        <a class="btn" href="zbra://sources/add/https://fadedrk.github.io/ZolaRK/">Add to Zebra</a>
+        <a class="btn secondary" href="cydia://url/https://cydia.saurik.com/api/share#?source=https://fadedrk.github.io/ZolaRK/">Add to Cydia</a>
+        <a class="btn secondary" href="https://github.com/FadedRK/ZolaRK/releases">GitHub Releases</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>安装与免费激活 / Cài đặt &amp; Kích hoạt / Install &amp; Activation</h2>
+      <ul>
+        <li><strong>中文</strong>：在 Sileo / Zebra 添加本源即可安装 <code>ZolaRK</code>（自动匹配 Rootless / Rootful 架构）；非越狱 / TrollStore 请前往 GitHub Releases 下载 <code>.dylib</code>。加入官方群 <strong>@zolark66</strong> 并私聊 <strong>@zolark_bot</strong> 发送授权码免费解锁。</li>
+        <li><strong>Tiếng Việt</strong>: Thêm nguồn vào Sileo / Zebra để cài đặt <code>ZolaRK</code> (tự nhận diện Rootless / Rootful). Tham gia nhóm <strong>@zolark66</strong> và nhắn mã thiết bị cho <strong>@zolark_bot</strong> để kích hoạt miễn phí.</li>
+        <li><strong>English</strong>: Add this repo in Sileo or Zebra to install <code>ZolaRK</code> (auto-matches Rootless &amp; Rootful). Join <strong>@zolark66</strong> and DM your Device Code to <strong>@zolark_bot</strong> for instant free activation.</li>
+      </ul>
+      <div class="links">
+        <a class="pill" href="https://t.me/zolark66">Telegram @zolark66</a>
+        <a class="pill" href="https://t.me/zolark_bot">Bot @zolark_bot</a>
+        <a class="pill" href="https://t.me/zolark6">Channel @zolark6</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

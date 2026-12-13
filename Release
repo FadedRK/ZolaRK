@@ -1,0 +1,16 @@
+Origin: ZolaRK
+Label: ZolaRK Repo
+Suite: stable
+Version: 1.0
+Codename: ios
+Architectures: iphoneos-arm64 iphoneos-arm
+Components: main
+Description: ZolaRK Official APT Repository (Rootless & Rootful)
+MD5Sum:
+ 26be9ca3a02374c0d8751aff9439d18f 1840 Packages
+ 99f58ac36cd7b6cd0b2d8d8b8868b74d 766 Packages.gz
+ a05be7aca043bd06edad8726d0c91d69 924 Packages.bz2
+SHA256:
+ 700f243d78e84b5f8b4c28362a95a20488f199842633600dd4515c497ba40588 1840 Packages
+ c9e90ff2f50025963d4788009612da9b0bb3fdd27b9bd6e6c6e15ec14a1f10d0 766 Packages.gz
+ 40afb078054492653e42fd34edb898da058bdef09d4c425f6e7836c0b310d7e0 924 Packages.bz2
