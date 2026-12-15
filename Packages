@@ -1,33 +1,34 @@
 Package: com.fadedrk.zolark
 Name: ZolaRK
-Version: 1.4.2
-Architecture: iphoneos-arm64
-Author: FadedRK
-Maintainer: FadedRK
-Section: Tweaks
-Priority: optional
-Installed-Size: 3125
-Description: Feature-rich enhancement tweak for Zalo on iOS (anti-recall with history & My Cloud forwarding, privacy & Lock Chat & StegoChat & screenshot stealth, clean UI & ad block & hidden tabs, Liquid Glass & custom themes & message seconds, call recording with whitelist/blacklist, Story & Timeline media saver with HLS audio merge, voice packs, local message editor, AI auto-reply, backup/restore & trilingual localization). Pure Objective-C Runtime, zero Substrate dependency.
-Homepage: https://github.com/FadedRK/ZolaRK
-Filename: debs/ZolaRK_1.4.2_rootless.deb
-Size: 1544568
-MD5sum: 840ac7e15c7ea6721c911fc2ee809bdc
-SHA1: 00ddef51b030c779058a08b20c3e83dfc62233bc
-SHA256: b9a2d078767a2dcc26faa3074c4da9c854df3b2e9fc297911603bae8356e36a7
-
-Package: com.fadedrk.zolark
-Name: ZolaRK
-Version: 1.4.2
+Version: 1.4.5
 Architecture: iphoneos-arm
 Author: FadedRK
 Maintainer: FadedRK
 Section: Tweaks
 Priority: optional
-Installed-Size: 3125
+Installed-Size: 3174
 Description: Feature-rich enhancement tweak for Zalo on iOS (anti-recall with history & My Cloud forwarding, privacy & Lock Chat & StegoChat & screenshot stealth, clean UI & ad block & hidden tabs, Liquid Glass & custom themes & message seconds, call recording with whitelist/blacklist, Story & Timeline media saver with HLS audio merge, voice packs, local message editor, AI auto-reply, backup/restore & trilingual localization). Pure Objective-C Runtime, zero Substrate dependency.
 Homepage: https://github.com/FadedRK/ZolaRK
-Filename: debs/ZolaRK_1.4.2_rootful.deb
-Size: 1544528
-MD5sum: 12e9be64b62798f622a181119a184538
-SHA1: d714844846b8eccbb61a21a12f86972adbef19c0
-SHA256: 98e5f4ffcac73a23df3338dcde1cb83602dd56cc48ac81584377d04e000b7c0b
+Filename: debs/ZolaRK_V1.4.5_rootful.deb
+Size: 1569596
+MD5sum: eaf2fc2b83b6cdead1b8fcf340d0f49f
+SHA1: 9cf8a673b87bf743357cec530e0ce55009f3fd9e
+SHA256: 8f48f1f2039f19cce54ff399f4b004be43f337e409a7bdbfa8a296910ab2ad76
+
+Package: com.fadedrk.zolark
+Name: ZolaRK
+Version: 1.4.5
+Architecture: iphoneos-arm64
+Author: FadedRK
+Maintainer: FadedRK
+Section: Tweaks
+Priority: optional
+Installed-Size: 3174
+Description: Feature-rich enhancement tweak for Zalo on iOS (anti-recall with history & My Cloud forwarding, privacy & Lock Chat & StegoChat & screenshot stealth, clean UI & ad block & hidden tabs, Liquid Glass & custom themes & message seconds, call recording with whitelist/blacklist, Story & Timeline media saver with HLS audio merge, voice packs, local message editor, AI auto-reply, backup/restore & trilingual localization). Pure Objective-C Runtime, zero Substrate dependency.
+Homepage: https://github.com/FadedRK/ZolaRK
+Filename: debs/ZolaRK_V1.4.5_rootless.deb
+Size: 1569620
+MD5sum: 1239c0aa71bebd41914acb2485d51d0f
+SHA1: ade9bcfbf7e3f5da19b2112c27c68af36d6d3a6e
+SHA256: ec85100afc6a5c88d5e3f96fff6b3ae8ba6eaededb5bfe239496cfc2ad18d3d7
+

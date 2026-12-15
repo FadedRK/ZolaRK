@@ -7,10 +7,10 @@ Architectures: iphoneos-arm64 iphoneos-arm
 Components: main
 Description: ZolaRK Official APT Repository (Rootless & Rootful)
 MD5Sum:
- 65fe0c66eaf137262e82644477612730 1840 Packages
- fc745ae79500dc49e371aaaa30f7c5d0 762 Packages.gz
- 8f37a966c9dc996def26b6573fb4aa48 927 Packages.bz2
+ 18e564d682b227799149c61ae4bfca98 1843 Packages
+ c75819ef4cc2c24d1f45262f66c55e00 766 Packages.gz
+ 6d1972cf028427e00b9a347466982c20 935 Packages.bz2
 SHA256:
- a3b1db8ca4ed4a9951c63eb7c38e523ce7b4ee1d3e348ee8e388ffb17760835d 1840 Packages
- d609a0910cf0efd75d8612dba32d3d34d1e81f28a138d43240db4b40927d3cf6 762 Packages.gz
- 9b4eabd8ef581b25abfaef9a460a755beb4ff93fdf85f0c3e7791945837f28c1 927 Packages.bz2
+ abd10017d88361df3a5f74ddffdb83047af9347652f2512d78b5ae8a12095d20 1843 Packages
+ ae0f32ba6cb8354b86708385d14259432798a9c8f787303097b8bec441e5999a 766 Packages.gz
+ 37f106ccc67cffd769060b97cba68b7a5074babf90b146cb9dd4915f053d8b4a 935 Packages.bz2
